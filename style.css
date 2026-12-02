@@ -38,3 +38,11 @@ nav button { padding:10px 4px; }
 details summary { cursor:pointer; margin-bottom:8px; }
 details > * + * { margin-top:8px; display:block; }
 #version { text-align:center; margin:16px 0; font-size:.8rem; }
+.topline { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.pill { padding:6px 10px; border-radius:999px; font-size:.8rem; background:var(--card); color:var(--text);
+  border:1px solid #9ca3af55; white-space:nowrap; }
+.pill::before { content:'\25CF'; margin-right:6px; color:#9ca3af; }
+.pill[data-state=connecting]::before { color:#f59e0b; }
+.pill[data-state=connected]::before { color:#16a34a; }
+.pill[data-state=dropped] { background:#fecaca; color:#7f1d1d; border-color:#ef4444; font-weight:600; }
+.pill[data-state=dropped]::before { color:#dc2626; }

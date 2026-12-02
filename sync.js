@@ -119,6 +119,24 @@ const Sync = (() => {
   let pc = null;
   let channel = null;
   let cancelScan = null;
+  // 'none' | 'connecting' | 'connected' | 'dropped'. Shown in the header pill on every screen.
+  let link = 'none';
+  // Time of the last send or receive. There are no acknowledgements, so this is activity, not proof of delivery.
+  let lastActivity = 0;
+
+  function renderLink() {
+    const pill = $('sync-pill');
+    const labels = {
+      none: 'Not synced',
+      connecting: 'Pairing…',
+      connected: `Connected${lastActivity ? ` · ${fmtTime(lastActivity)}` : ''}`,
+      dropped: 'Sync lost · tap to reconnect',
+    };
+    pill.textContent = labels[link];
+    pill.dataset.state = link;
+  }
+  const setLink = (next) => { link = next; renderLink(); };
+  const touch = () => { lastActivity = Date.now(); if (link === 'connected') renderLink(); };
 
   const setStatus = (text) => { $('sync-status').textContent = text; };
   const reveal = (ids) => ids.forEach((id) => { $(id).hidden = false; });
@@ -249,6 +267,7 @@ const Sync = (() => {
     if (channel) channel.close();
     if (pc) pc.close();
     channel = pc = null;
+    setLink('none');
     hideCodes();
     $('sync-peer-version').hidden = true;
     $('sync-disconnect').hidden = true;
@@ -262,17 +281,20 @@ const Sync = (() => {
     peer.onconnectionstatechange = () => {
       if (peer !== pc) return;
       const s = peer.connectionState;
-      if (s === 'failed' || s === 'closed' || s === 'disconnected') setStatus(`Connection ${s}.`);
+      if (s === 'failed' || s === 'closed' || s === 'disconnected') { setStatus(`Connection ${s}.`); setLink('dropped'); }
+      // 'disconnected' can recover on its own.
+      if (s === 'connected' && channel && channel.readyState === 'open') setLink('connected');
     };
     pc = peer;
+    setLink('connecting');
     $('sync-disconnect').hidden = false;
     return peer;
   }
 
   function attach(ch) {
     channel = ch;
-    ch.onopen = () => { hideCodes(); setStatus('Connected. Syncing.'); push(); };
-    ch.onclose = () => { if (channel === ch) setStatus('Not connected.'); };
+    ch.onopen = () => { hideCodes(); setStatus('Connected. Syncing.'); lastActivity = Date.now(); setLink('connected'); push(); };
+    ch.onclose = () => { if (channel === ch) { setStatus('Connection lost.'); setLink('dropped'); } };
     ch.onmessage = (ev) => receive(ev.data);
   }
 
@@ -280,6 +302,7 @@ const Sync = (() => {
     if (!channel || channel.readyState !== 'open') return;
     try {
       channel.send(JSON.stringify({ v: APP_VERSION, entries: state.entries, timer: state.timer ?? null, timerAt: state.timerAt || 0 }));
+      touch();
     } catch (err) {
       // Sync is ancillary: a failed send must never break saving locally.
       console.warn('[Sync] send failed', err);
@@ -301,6 +324,7 @@ const Sync = (() => {
       if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) throw new Error('bad message');
       const remote = JSON.parse(raw);
       showPeerVersion(remote.v);
+      touch();
       const { entriesChanged, timerChanged } = mergeRemote(remote);
       if (!entriesChanged && !timerChanged) return;
       // Written directly instead of via save(), so a merge is not echoed straight back.
@@ -399,6 +423,16 @@ const Sync = (() => {
   };
   $('sync-reply-share').onclick = () => shareText($('sync-reply-out').value);
   $('sync-disconnect').onclick = disconnect;
+
+  // Tapping the pill always goes to the Sync tab, where the connection can be restored.
+  $('sync-pill').onclick = () => showTab('sync');
+  // A resumed app may hold a connection that died while it was suspended.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && link === 'connected' && (!channel || channel.readyState !== 'open')) {
+      setLink('dropped');
+    }
+  });
+  renderLink();
 
   // Do not leave the camera running when the user leaves the Sync tab.
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {

@@ -22,7 +22,10 @@
 
   <main id="app" hidden>
     <header>
-      <h1 id="greeting"></h1>
+      <div class="topline">
+        <h1 id="greeting"></h1>
+        <button id="sync-pill" type="button" class="pill" data-state="none">Not synced</button>
+      </div>
       <nav>
         <button data-tab="today" class="active">Today</button>
         <button data-tab="days">Days</button>
