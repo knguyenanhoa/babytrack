@@ -206,7 +206,9 @@ if ('serviceWorker' in navigator) {
     reloading = true;
     location.reload();
   });
-  navigator.serviceWorker.register('sw.js').then((reg) => {
+  // updateViaCache 'none': sw.js imports version.js, and by default imported scripts may come from the HTTP
+  // cache (GitHub Pages sends max-age=600), which hides a new version for up to 10 minutes.
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') reg.update();
     });
