@@ -5,7 +5,13 @@ const KEY = 'babytrack:v1';
 const state = JSON.parse(localStorage.getItem(KEY) || '{"name":null,"entries":[]}');
 // state.timer is null (idle), {start} (running) or {start, end} (ended, awaiting review).
 // It is persisted so a reload or closed tab does not lose a running session.
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+// Pushes to a paired device when connected (sync.js is loaded after this file).
+const save = () => {
+  localStorage.setItem(KEY, JSON.stringify(state));
+  if (typeof Sync !== 'undefined') Sync.push();
+};
+// Last write wins, so the timer can be shared. Compared across devices, so clock skew can matter.
+const setTimer = (timer) => { state.timer = timer; state.timerAt = Date.now(); };
 const $ = (id) => document.getElementById(id);
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -19,7 +25,7 @@ const entryDay = (e) => dayKey(new Date(e.type === 'sleep' ? e.end : e.ts));
 
 function totalsByDay() {
   const days = {};
-  for (const e of state.entries) {
+  for (const e of state.entries.filter((e) => !e.deleted)) {
     const d = (days[entryDay(e)] ||= { milk: 0, sleep: 0 });
     if (e.type === 'milk') d.milk += e.ml;
     else d.sleep += Math.round((e.end - e.start) / 60000);
@@ -35,7 +41,7 @@ function render() {
   $('t-milk').textContent = t.milk;
   $('t-sleep').textContent = fmtMin(t.sleep);
 
-  const todays = state.entries.filter((e) => entryDay(e) === today)
+  const todays = state.entries.filter((e) => !e.deleted && entryDay(e) === today)
     .sort((a, b) => (b.ts || b.end) - (a.ts || a.end));
   $('entries').replaceChildren(...todays.map((e) => row(
     e.type === 'milk' ? `${fmtTime(e.ts)} · ${e.ml} ml` : `${fmtTime(e.start)}–${fmtTime(e.end)} · ${fmtMin(Math.round((e.end - e.start) / 60000))} sleep`,
@@ -57,7 +63,8 @@ function row(text, id) {
   del.textContent = '✕';
   del.setAttribute('aria-label', 'Delete');
   del.onclick = () => {
-    state.entries = state.entries.filter((e) => e.id !== id);
+    // Tombstone instead of removal, otherwise a paired device would sync the entry back.
+    state.entries.find((e) => e.id === id).deleted = Date.now();
     save(); render();
   };
   li.append(span, del);
@@ -128,7 +135,7 @@ function renderTimer() {
 }
 
 function showTab(name) {
-  for (const t of ['today', 'days', 'trend']) $(`tab-${t}`).hidden = t !== name;
+  for (const t of ['today', 'days', 'trend', 'sync']) $(`tab-${t}`).hidden = t !== name;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
 }
 
@@ -156,22 +163,22 @@ $('sleep-form').onsubmit = (e) => {
   addEntry({ type: 'sleep', start: s, end: en });
   resetTimes();
 };
-$('timer-start').onclick = () => { state.timer = { start: Date.now() }; save(); renderTimer(); };
-$('timer-end').onclick = () => { state.timer.end = Date.now(); save(); renderTimer(); };
+$('timer-start').onclick = () => { setTimer({ start: Date.now() }); save(); renderTimer(); };
+$('timer-end').onclick = () => { setTimer({ ...state.timer, end: Date.now() }); save(); renderTimer(); };
 $('timer-cancel').onclick = () => {
   if (!confirm('Cancel this sleep session? Nothing will be saved.')) return;
-  state.timer = null; save(); renderTimer();
+  setTimer(null); save(); renderTimer();
 };
 $('review-discard').onclick = () => {
   if (!confirm('Discard this sleep session? Nothing will be saved.')) return;
-  state.timer = null; save(); renderTimer();
+  setTimer(null); save(); renderTimer();
 };
 $('timer-review').onsubmit = (e) => {
   e.preventDefault();
   const s = new Date($('review-start').value).getTime();
   const en = new Date($('review-end').value).getTime();
   if (en <= s) return alert('End must be after start.');
-  state.timer = null;
+  setTimer(null);
   addEntry({ type: 'sleep', start: s, end: en });
   renderTimer();
 };

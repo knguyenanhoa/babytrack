@@ -27,6 +27,7 @@
         <button data-tab="today" class="active">Today</button>
         <button data-tab="days">Days</button>
         <button data-tab="trend">Trend</button>
+        <button data-tab="sync">Sync</button>
       </nav>
     </header>
 
@@ -96,8 +97,30 @@
       <svg id="chart" viewBox="0 0 340 200" role="img" aria-label="Trend chart"></svg>
       <p id="trend-avg" class="hint"></p>
     </section>
+
+    <section id="tab-sync" hidden>
+      <p id="sync-status" class="hint">Not connected.</p>
+      <div class="card">
+        <h2>1. Invite the other device</h2>
+        <button id="sync-invite" type="button">Create invite</button>
+        <textarea id="sync-invite-out" readonly rows="3" hidden></textarea>
+        <button id="sync-invite-share" type="button" hidden>Copy / share invite</button>
+        <textarea id="sync-reply-in" rows="3" placeholder="Paste the reply from the other device" hidden></textarea>
+        <button id="sync-connect" type="button" hidden>Connect</button>
+      </div>
+      <div class="card">
+        <h2>2. Or join an invite</h2>
+        <textarea id="sync-invite-in" rows="3" placeholder="Paste the invite from the other device"></textarea>
+        <button id="sync-join" type="button">Create reply</button>
+        <textarea id="sync-reply-out" readonly rows="3" hidden></textarea>
+        <button id="sync-reply-share" type="button" hidden>Copy / share reply</button>
+      </div>
+      <button id="sync-disconnect" type="button" class="secondary" hidden>Disconnect</button>
+      <p class="hint">Both phones need the app open on the same wifi. Send the invite and reply to each other with any messaging app. Sync is direct between the phones, with no server. You repeat this each time you reconnect.</p>
+    </section>
   </main>
 
   <script src="app.js"></script>
+  <script src="sync.js"></script>
 </body>
 </html>
