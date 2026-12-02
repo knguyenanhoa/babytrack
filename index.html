@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>BabyTrack</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="welcome" hidden>
+    <h1>BabyTrack</h1>
+    <p>Everything stays on this device. What's your name?</p>
+    <form id="name-form">
+      <input id="name-input" required maxlength="40" placeholder="Your name" autocomplete="given-name">
+      <button>Start</button>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <header>
+      <h1 id="greeting"></h1>
+      <nav>
+        <button data-tab="today" class="active">Today</button>
+        <button data-tab="days">Days</button>
+        <button data-tab="trend">Trend</button>
+      </nav>
+    </header>
+
+    <section id="tab-today">
+      <div class="totals">
+        <div><span id="t-milk">0</span><small>ml milk</small></div>
+        <div><span id="t-sleep">0h 0m</span><small>sleep</small></div>
+      </div>
+
+      <form id="milk-form" class="card">
+        <h2>Milk</h2>
+        <div class="row">
+          <input id="milk-ml" type="number" inputmode="numeric" min="1" max="2000" placeholder="ml" required>
+          <input id="milk-time" type="datetime-local" required>
+          <button>Add</button>
+        </div>
+        <div class="quick">
+          <button type="button" data-ml="60">60</button>
+          <button type="button" data-ml="90">90</button>
+          <button type="button" data-ml="120">120</button>
+          <button type="button" data-ml="150">150</button>
+        </div>
+      </form>
+
+      <div id="timer-card" class="card">
+        <h2>Sleep timer</h2>
+        <div id="timer-idle"><button id="timer-start" type="button">Start sleep</button></div>
+        <div id="timer-running" hidden>
+          <div id="timer-elapsed" class="elapsed">0:00:00</div>
+          <small id="timer-since"></small>
+          <div class="row">
+            <button id="timer-end" type="button">End sleep</button>
+            <button id="timer-cancel" type="button" class="secondary">Cancel</button>
+          </div>
+        </div>
+        <form id="timer-review" hidden>
+          <label>Start <input id="review-start" type="datetime-local" required></label>
+          <label>End <input id="review-end" type="datetime-local" required></label>
+          <div class="row">
+            <button>Save</button>
+            <button id="review-discard" type="button" class="secondary">Discard session</button>
+          </div>
+        </form>
+      </div>
+
+      <form id="sleep-form" class="card">
+        <h2>Add sleep manually</h2>
+        <label>Start <input id="sleep-start" type="datetime-local" required></label>
+        <label>End <input id="sleep-end" type="datetime-local" required></label>
+        <button>Add</button>
+        <p class="hint">Counted on the day the sleep ends.</p>
+      </form>
+
+      <ul id="entries" class="list"></ul>
+    </section>
+
+    <section id="tab-days" hidden>
+      <ul id="days" class="list"></ul>
+      <p class="hint"><button id="export" type="button">Export backup (JSON)</button></p>
+    </section>
+
+    <section id="tab-trend" hidden>
+      <div class="row">
+        <select id="trend-metric"><option value="milk">Milk (ml)</option><option value="sleep">Sleep (h)</option></select>
+        <select id="trend-range"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select>
+      </div>
+      <svg id="chart" viewBox="0 0 340 200" role="img" aria-label="Trend chart"></svg>
+      <p id="trend-avg" class="hint"></p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

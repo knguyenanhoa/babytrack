@@ -1,0 +1,32 @@
+:root { --accent:#4f46e5; --bg:#f6f6fb; --card:#fff; --text:#1f2937; --muted:#6b7280; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#111827; --card:#1f2937; --text:#f3f4f6; --muted:#9ca3af; }
+}
+* { box-sizing: border-box; }
+body { margin:0; font:16px system-ui, sans-serif; background:var(--bg); color:var(--text);
+  padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom); max-width:480px; margin-inline:auto; }
+h1 { font-size:1.3rem; margin:12px 0; } h2 { font-size:1rem; margin:0 0 8px; }
+input, select, button { font:inherit; padding:10px; border-radius:8px; border:1px solid #9ca3af55;
+  background:var(--card); color:var(--text); min-width:0; }
+button { background:var(--accent); color:#fff; border:0; cursor:pointer; }
+nav { display:flex; gap:6px; } nav button { flex:1; background:var(--card); color:var(--text); }
+nav button.active { background:var(--accent); color:#fff; }
+.card { background:var(--card); padding:12px; border-radius:12px; margin:12px 0; display:flex; flex-direction:column; gap:8px; }
+.row { display:flex; gap:6px; } .row input[type=number] { width:80px; } .row input[type=datetime-local] { flex:1; }
+.quick { display:flex; gap:6px; } .quick button { flex:1; background:#9ca3af33; color:var(--text); }
+label { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.totals { display:flex; gap:12px; margin-top:12px; }
+.totals div { flex:1; background:var(--card); border-radius:12px; padding:12px; text-align:center; }
+.totals span { display:block; font-size:1.6rem; font-weight:700; } small, .hint { color:var(--muted); }
+.list { list-style:none; padding:0; margin:0; }
+.list li { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--card);
+  border-radius:8px; padding:10px 12px; margin-bottom:6px; }
+.list li button { background:none; color:var(--muted); padding:4px 8px; }
+#welcome { padding-top:30vh; text-align:center; } #welcome form { display:flex; gap:6px; }
+#welcome input { flex:1; }
+#chart { width:100%; background:var(--card); border-radius:12px; margin-top:12px; }
+#chart text { fill:var(--muted); font-size:9px; }
+[hidden] { display:none !important; }
+.elapsed { font-size:2rem; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; }
+#timer-running, #timer-review { display:flex; flex-direction:column; gap:8px; }
+#timer-card button { flex:1; } button.secondary { background:#9ca3af33; color:var(--text); }
