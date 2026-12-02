@@ -33,7 +33,7 @@ label { display:flex; align-items:center; gap:8px; justify-content:space-between
 textarea { font:inherit; font-size:.8rem; padding:10px; border-radius:8px; border:1px solid #9ca3af55;
   background:var(--card); color:var(--text); width:100%; resize:vertical; }
 nav button { padding:10px 4px; }
-.qr { width:100%; max-width:360px; align-self:center; background:#fff; border-radius:8px; image-rendering:pixelated; }
+.qr { width:100%; max-width:100%; align-self:center; background:#fff; border-radius:8px; image-rendering:pixelated; }
 #sync-video { width:100%; border-radius:8px; background:#000; }
 details summary { cursor:pointer; margin-bottom:8px; }
 details > * + * { margin-top:8px; display:block; }

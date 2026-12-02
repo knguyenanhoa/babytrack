@@ -76,8 +76,21 @@ function fromBase64Url(text) {
   return Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
 }
 
+// Keep only UDP candidates on IPv4 or mDNS names. A phone that has been granted camera access lists
+// every interface (raw IPv4, several IPv6 addresses, TCP), which can double the code and make the QR
+// much harder to scan. Trade-off: reliable scanning over IPv6-only networks, which will not connect.
+function slimCandidates(sdp) {
+  const lines = sdp.split(/\r\n|\n/);
+  const kept = lines.filter((line) => {
+    if (!line.startsWith('a=candidate:')) return true;
+    const [, , transport, , address] = line.slice('a=candidate:'.length).split(' ');
+    return transport.toLowerCase() === 'udp' && !address.includes(':');
+  });
+  return kept.some((l) => l.startsWith('a=candidate:')) ? kept.join('\r\n') : sdp;
+}
+
 async function pack(description) {
-  const json = JSON.stringify({ t: description.type, s: description.sdp });
+  const json = JSON.stringify({ t: description.type, s: slimCandidates(description.sdp) });
   const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
   return toBase64Url(new Uint8Array(await new Response(stream).arrayBuffer()));
 }
@@ -136,6 +149,9 @@ const Sync = (() => {
     const panel = $('sync-scanner');
     video.srcObject = stream;
     panel.hidden = false;
+    // The panel sits below the cards; with a large QR on screen it would otherwise be off screen.
+    panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setStatus('Point the camera at the code on the other phone.');
     await video.play();
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -294,7 +310,7 @@ const Sync = (() => {
       setStatus('Camera unavailable. Allow camera access, or use the text option below.');
       return;
     }
-    setStatus('That did not work. Scan or paste the code again.');
+    setStatus(`That did not work (${err && err.name}: ${err && err.message}). Scan or paste the code again.`);
   }
 
   const showQr = (canvasId, code) => {
@@ -317,7 +333,7 @@ const Sync = (() => {
       reveal(['sync-invite-out', 'sync-invite-share', 'sync-reply-in', 'sync-connect']);
       if (showQr('sync-invite-qr', code)) {
         reveal(['sync-scan-reply']);
-        setStatus('Let the other device scan this code, then tap "Scan the reply".');
+        setStatus(`Let the other device scan this code (${code.length} characters), then tap "Scan the reply".`);
       }
     } catch (err) { fail(err); }
   };
@@ -329,7 +345,7 @@ const Sync = (() => {
       const code = await makeReply(await scanQr());
       $('sync-reply-out').value = code;
       reveal(['sync-reply-out', 'sync-reply-share']);
-      if (showQr('sync-reply-qr', code)) setStatus('Now let the other device scan this reply.');
+      if (showQr('sync-reply-qr', code)) setStatus(`Now let the other device scan this reply (${code.length} characters).`);
     } catch (err) { fail(err); }
   };
   $('sync-scan-cancel').onclick = () => { if (cancelScan) cancelScan(); };
