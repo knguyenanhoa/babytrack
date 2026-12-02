@@ -194,4 +194,21 @@ $('export').onclick = () => {
 };
 
 start();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  // An installed PWA is usually resumed from suspension rather than reloaded, so no navigation triggers
+  // the browser's own update check. Ask for one every time the app comes back to the foreground.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Reload onto the new files. Skipped on first install, when there is nothing stale to replace.
+    // Data is in localStorage; the cost is losing a half-typed form.
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update();
+    });
+  }).catch((err) => console.warn('[SW] registration failed', err));
+}

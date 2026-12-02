@@ -5,7 +5,11 @@ const CACHE = `babytrack-v${APP_VERSION}`;
 const SHELL = ['./', 'index.html', 'version.js', 'app.js', 'sync.js', 'vendor/qrcode.js', 'vendor/jsQR.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache (GitHub Pages sends max-age=600), otherwise a new
+  // cache could be filled with the previous deploy's files.
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
