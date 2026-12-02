@@ -140,6 +140,7 @@ function showTab(name) {
 }
 
 function start() {
+  $('version').textContent = `Version ${APP_VERSION}`;
   $('welcome').hidden = !!state.name;
   $('app').hidden = !state.name;
   if (state.name) { resetTimes(); render(); renderTimer(); }

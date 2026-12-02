@@ -1,7 +1,8 @@
 'use strict';
-// Bump CACHE on every deploy, otherwise installed clients keep serving the old files.
-const CACHE = 'babytrack-v5';
-const SHELL = ['./', 'index.html', 'app.js', 'sync.js', 'vendor/qrcode.js', 'vendor/jsQR.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+// Bump APP_VERSION in version.js on every deploy, otherwise installed clients keep serving the old files.
+importScripts('version.js');
+const CACHE = `babytrack-v${APP_VERSION}`;
+const SHELL = ['./', 'index.html', 'version.js', 'app.js', 'sync.js', 'vendor/qrcode.js', 'vendor/jsQR.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

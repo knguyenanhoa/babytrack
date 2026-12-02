@@ -200,6 +200,7 @@ const Sync = (() => {
     if (pc) pc.close();
     channel = pc = null;
     hideCodes();
+    $('sync-peer-version').hidden = true;
     $('sync-disconnect').hidden = true;
     setStatus('Not connected.');
   }
@@ -228,17 +229,29 @@ const Sync = (() => {
   function push() {
     if (!channel || channel.readyState !== 'open') return;
     try {
-      channel.send(JSON.stringify({ entries: state.entries, timer: state.timer ?? null, timerAt: state.timerAt || 0 }));
+      channel.send(JSON.stringify({ v: APP_VERSION, entries: state.entries, timer: state.timer ?? null, timerAt: state.timerAt || 0 }));
     } catch (err) {
       // Sync is ancillary: a failed send must never break saving locally.
       console.warn('[Sync] send failed', err);
     }
   }
 
+  // Untrusted text: length-capped and written with textContent only.
+  function showPeerVersion(v) {
+    const el = $('sync-peer-version');
+    if (typeof v !== 'string' || v.length === 0 || v.length > 16) { el.hidden = true; return; }
+    el.textContent = v === APP_VERSION
+      ? `Both devices run version ${APP_VERSION}.`
+      : `Other device runs version ${v}, this one ${APP_VERSION}. Update the older one.`;
+    el.hidden = false;
+  }
+
   function receive(raw) {
     try {
       if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) throw new Error('bad message');
-      const { entriesChanged, timerChanged } = mergeRemote(JSON.parse(raw));
+      const remote = JSON.parse(raw);
+      showPeerVersion(remote.v);
+      const { entriesChanged, timerChanged } = mergeRemote(remote);
       if (!entriesChanged && !timerChanged) return;
       // Written directly instead of via save(), so a merge is not echoed straight back.
       localStorage.setItem(KEY, JSON.stringify(state));

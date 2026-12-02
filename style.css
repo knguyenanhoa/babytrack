@@ -37,3 +37,4 @@ nav button { padding:10px 4px; }
 #sync-video { width:100%; border-radius:8px; background:#000; }
 details summary { cursor:pointer; margin-bottom:8px; }
 details > * + * { margin-top:8px; display:block; }
+#version { text-align:center; margin:16px 0; font-size:.8rem; }
