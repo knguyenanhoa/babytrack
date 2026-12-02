@@ -14,7 +14,7 @@ const ICE_WAIT_MS = 5000;
 const MAX_CODE_CHARS = 4000; // far above any real invite; bounds the work done on untrusted input
 const MAX_SDP_BYTES = 20000;
 const SCAN_INTERVAL_MS = 120;
-const SCAN_MAX_WIDTH = 800;
+const SCAN_MAX_WIDTH = 1024;
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 
@@ -144,7 +144,15 @@ const Sync = (() => {
   }
 
   async function scanQr() {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    // Ask for HD: at the default (often 640x480) a version-18 code gets only a few pixels per module.
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false,
+    });
+    const [track] = stream.getVideoTracks();
+    // Best effort: not every browser exposes focus control.
+    try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (err) { /* unsupported */ }
+
     const video = $('sync-video');
     const panel = $('sync-scanner');
     video.srcObject = stream;
@@ -153,12 +161,20 @@ const Sync = (() => {
     panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
     setStatus('Point the camera at the code on the other phone.');
     await video.play();
+
+    // Prefer the browser's native detector (much better on dense codes); jsQR is the fallback.
+    let detector = null;
+    if ('BarcodeDetector' in window) {
+      try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (err) { detector = null; }
+    }
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
     return new Promise((resolve, reject) => {
       let timer = null;
+      let finished = false;
       const stop = () => {
+        finished = true;
         clearTimeout(timer);
         stream.getTracks().forEach((t) => t.stop());
         video.srcObject = null;
@@ -166,15 +182,33 @@ const Sync = (() => {
         cancelScan = null;
       };
       cancelScan = () => { stop(); reject(new Error('cancelled')); };
-      const look = () => {
+
+      const decode = async () => {
+        if (detector) {
+          try {
+            const codes = await detector.detect(video);
+            if (codes.length && codes[0].rawValue) return codes[0].rawValue;
+          } catch (err) {
+            console.warn('[Sync] native detector failed, using jsQR', err);
+            detector = null;
+          }
+        }
+        const k = Math.min(1, SCAN_MAX_WIDTH / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * k);
+        canvas.height = Math.round(video.videoHeight * k);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const hit = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+        return hit && hit.data ? hit.data : null;
+      };
+
+      const look = async () => {
+        if (finished) return;
         if (video.videoWidth) {
-          const k = Math.min(1, SCAN_MAX_WIDTH / video.videoWidth);
-          canvas.width = Math.round(video.videoWidth * k);
-          canvas.height = Math.round(video.videoHeight * k);
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const hit = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-          if (hit && hit.data) { stop(); resolve(hit.data); return; }
+          $('sync-scan-info').textContent = `Camera ${video.videoWidth}×${video.videoHeight}, ${detector ? 'native' : 'jsQR'} scanner`;
+          const text = await decode();
+          if (finished) return;
+          if (text) { stop(); resolve(text); return; }
         }
         timer = setTimeout(look, SCAN_INTERVAL_MS);
       };
