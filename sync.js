@@ -1,8 +1,8 @@
 'use strict';
 
 // Peer-to-peer sync between two devices on the same wifi. No server and no STUN:
-// the devices exchange connection details by hand (copy/paste), then talk over an
-// encrypted WebRTC data channel. Needs both apps open at once; it cannot sync in the background.
+// the devices exchange connection details by scanning each other's QR code (or by pasting text as a
+// fallback), then talk over an encrypted WebRTC data channel. Needs both apps open at once; it cannot sync in the background.
 //
 // Merge rules: entries are immutable and unique by id, so merging is a union. A deletion is a
 // tombstone (`deleted` timestamp) and wins over a live copy. The timer is last-write-wins on `timerAt`.
@@ -11,6 +11,10 @@
 const MAX_MESSAGE = 2000000;
 const MAX_ENTRIES = 50000;
 const ICE_WAIT_MS = 5000;
+const MAX_CODE_CHARS = 4000; // far above any real invite; bounds the work done on untrusted input
+const MAX_SDP_BYTES = 20000;
+const SCAN_INTERVAL_MS = 120;
+const SCAN_MAX_WIDTH = 800;
 
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 
@@ -63,18 +67,103 @@ function mergeRemote(remote) {
   return result;
 }
 
+// Connection details travel as deflated, base64url JSON so the QR code stays small enough to scan.
+// Needs CompressionStream (Safari 16.4+, current Chrome and Firefox).
+const toBase64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function fromBase64Url(text) {
+  const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+}
+
+async function pack(description) {
+  const json = JSON.stringify({ t: description.type, s: description.sdp });
+  const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return toBase64Url(new Uint8Array(await new Response(stream).arrayBuffer()));
+}
+
+async function unpack(text, type) {
+  const code = text.replace(/\s+/g, '');
+  if (code.length === 0 || code.length > MAX_CODE_CHARS) throw new Error('bad code size');
+  const stream = new Blob([fromBase64Url(code)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  // Read with a cap: a tiny deflate payload can expand enormously.
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_SDP_BYTES) { await reader.cancel(); throw new Error('code too large'); }
+    chunks.push(value);
+  }
+  const d = JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+  if (d.t !== type || typeof d.s !== 'string') throw new Error('wrong type');
+  return { type: d.t, sdp: d.s };
+}
+
 const Sync = (() => {
   let pc = null;
   let channel = null;
+  let cancelScan = null;
 
   const setStatus = (text) => { $('sync-status').textContent = text; };
   const reveal = (ids) => ids.forEach((id) => { $(id).hidden = false; });
-  const encode = (d) => btoa(JSON.stringify({ type: d.type, sdp: d.sdp }));
 
-  function decode(text, type) {
-    const d = JSON.parse(atob(text.replace(/\s+/g, '')));
-    if (d.type !== type || typeof d.sdp !== 'string' || d.sdp.length > 20000) throw new Error('wrong type');
-    return { type: d.type, sdp: d.sdp };
+  // Light modules on dark would not scan, so the code is always black on white, whatever the theme.
+  function drawQr(canvas, text) {
+    const qr = qrcode(0, 'L');
+    qr.addData(text, 'Byte');
+    qr.make();
+    const quiet = 4;
+    const modules = qr.getModuleCount();
+    const scale = Math.max(1, Math.floor(720 / (modules + 2 * quiet)));
+    canvas.width = canvas.height = (modules + 2 * quiet) * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < modules; r++) {
+      for (let c = 0; c < modules; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+      }
+    }
+  }
+
+  async function scanQr() {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const video = $('sync-video');
+    const panel = $('sync-scanner');
+    video.srcObject = stream;
+    panel.hidden = false;
+    await video.play();
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const stop = () => {
+        clearTimeout(timer);
+        stream.getTracks().forEach((t) => t.stop());
+        video.srcObject = null;
+        panel.hidden = true;
+        cancelScan = null;
+      };
+      cancelScan = () => { stop(); reject(new Error('cancelled')); };
+      const look = () => {
+        if (video.videoWidth) {
+          const k = Math.min(1, SCAN_MAX_WIDTH / video.videoWidth);
+          canvas.width = Math.round(video.videoWidth * k);
+          canvas.height = Math.round(video.videoHeight * k);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const hit = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+          if (hit && hit.data) { stop(); resolve(hit.data); return; }
+        }
+        timer = setTimeout(look, SCAN_INTERVAL_MS);
+      };
+      look();
+    });
   }
 
   async function shareText(text) {
@@ -99,10 +188,18 @@ const Sync = (() => {
     setTimeout(resolve, ICE_WAIT_MS);
   });
 
+  // Invite and reply codes are single-use and useless once connected, so they are not left on screen.
+  function hideCodes() {
+    ['sync-invite-qr', 'sync-reply-qr', 'sync-invite-out', 'sync-invite-share', 'sync-reply-in',
+      'sync-connect', 'sync-scan-reply', 'sync-reply-out', 'sync-reply-share'].forEach((id) => { $(id).hidden = true; });
+  }
+
   function disconnect() {
+    if (cancelScan) cancelScan();
     if (channel) channel.close();
     if (pc) pc.close();
     channel = pc = null;
+    hideCodes();
     $('sync-disconnect').hidden = true;
     setStatus('Not connected.');
   }
@@ -123,7 +220,7 @@ const Sync = (() => {
 
   function attach(ch) {
     channel = ch;
-    ch.onopen = () => { setStatus('Connected. Syncing.'); push(); };
+    ch.onopen = () => { hideCodes(); setStatus('Connected. Syncing.'); push(); };
     ch.onclose = () => { if (channel === ch) setStatus('Not connected.'); };
     ch.onmessage = (ev) => receive(ev.data);
   }
@@ -152,43 +249,98 @@ const Sync = (() => {
     }
   }
 
-  const fail = (err) => { console.warn('[Sync]', err); setStatus('That did not work. Check the pasted text and try again.'); };
+  // The three pairing steps. QR scanning and pasted text both feed the same functions.
+  async function makeInvite() {
+    const peer = fresh();
+    attach(peer.createDataChannel('sync'));
+    await peer.setLocalDescription(await peer.createOffer());
+    await gathered(peer);
+    return pack(peer.localDescription);
+  }
 
+  async function makeReply(inviteText) {
+    const offer = await unpack(inviteText, 'offer'); // validated before tearing down any current connection
+    const peer = fresh();
+    peer.ondatachannel = (e) => attach(e.channel);
+    await peer.setRemoteDescription(offer);
+    await peer.setLocalDescription(await peer.createAnswer());
+    await gathered(peer);
+    return pack(peer.localDescription);
+  }
+
+  async function acceptReply(replyText) {
+    if (!pc) throw new Error('no invite pending');
+    await pc.setRemoteDescription(await unpack(replyText, 'answer'));
+    setStatus('Connecting…');
+  }
+
+  function fail(err) {
+    console.warn('[Sync]', err);
+    if (err && err.message === 'cancelled') { setStatus('Scan cancelled.'); return; }
+    if (err && (err.name === 'NotAllowedError' || err.name === 'NotFoundError' || err.name === 'NotReadableError')) {
+      setStatus('Camera unavailable. Allow camera access, or use the text option below.');
+      return;
+    }
+    setStatus('That did not work. Scan or paste the code again.');
+  }
+
+  const showQr = (canvasId, code) => {
+    try {
+      drawQr($(canvasId), code);
+      $(canvasId).hidden = false;
+      return true;
+    } catch (err) {
+      console.warn('[Sync] QR draw failed', err);
+      setStatus('The code is too large for a QR. Use the text option below.');
+      return false;
+    }
+  };
+
+  // QR flow
   $('sync-invite').onclick = async () => {
     try {
-      const peer = fresh();
-      attach(peer.createDataChannel('sync'));
-      await peer.setLocalDescription(await peer.createOffer());
-      await gathered(peer);
-      $('sync-invite-out').value = encode(peer.localDescription);
+      const code = await makeInvite();
+      $('sync-invite-out').value = code;
       reveal(['sync-invite-out', 'sync-invite-share', 'sync-reply-in', 'sync-connect']);
-      setStatus('Send the invite to the other device, then paste its reply below.');
+      if (showQr('sync-invite-qr', code)) {
+        reveal(['sync-scan-reply']);
+        setStatus('Let the other device scan this code, then tap "Scan the reply".');
+      }
     } catch (err) { fail(err); }
   };
-  $('sync-invite-share').onclick = () => shareText($('sync-invite-out').value);
-
-  $('sync-connect').onclick = async () => {
+  $('sync-scan-reply').onclick = async () => {
+    try { await acceptReply(await scanQr()); } catch (err) { fail(err); }
+  };
+  $('sync-scan-invite').onclick = async () => {
     try {
-      await pc.setRemoteDescription(decode($('sync-reply-in').value, 'answer'));
-      setStatus('Connecting…');
+      const code = await makeReply(await scanQr());
+      $('sync-reply-out').value = code;
+      reveal(['sync-reply-out', 'sync-reply-share']);
+      if (showQr('sync-reply-qr', code)) setStatus('Now let the other device scan this reply.');
     } catch (err) { fail(err); }
   };
+  $('sync-scan-cancel').onclick = () => { if (cancelScan) cancelScan(); };
 
+  // Text fallback
+  $('sync-invite-share').onclick = () => shareText($('sync-invite-out').value);
+  $('sync-connect').onclick = async () => {
+    try { await acceptReply($('sync-reply-in').value); } catch (err) { fail(err); }
+  };
   $('sync-join').onclick = async () => {
     try {
-      const offer = decode($('sync-invite-in').value, 'offer');
-      const peer = fresh();
-      peer.ondatachannel = (e) => attach(e.channel);
-      await peer.setRemoteDescription(offer);
-      await peer.setLocalDescription(await peer.createAnswer());
-      await gathered(peer);
-      $('sync-reply-out').value = encode(peer.localDescription);
+      const code = await makeReply($('sync-invite-in').value);
+      $('sync-reply-out').value = code;
       reveal(['sync-reply-out', 'sync-reply-share']);
       setStatus('Send the reply back to the other device.');
     } catch (err) { fail(err); }
   };
   $('sync-reply-share').onclick = () => shareText($('sync-reply-out').value);
   $('sync-disconnect').onclick = disconnect;
+
+  // Do not leave the camera running when the user leaves the Sync tab.
+  document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.tab !== 'sync' && cancelScan) cancelScan();
+  }));
 
   return { push };
 })();
