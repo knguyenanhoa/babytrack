@@ -90,6 +90,13 @@
     <section id="tab-days" hidden>
       <ul id="days" class="list"></ul>
       <p class="hint"><button id="export" type="button">Export backup (JSON)</button></p>
+      <details class="card danger">
+        <summary>Wipe all data</summary>
+        <p>Permanently deletes every entry, the sleep timer and your name from <strong>this device</strong>, then starts from scratch. It can't be undone. Export a backup first if you might want the data.</p>
+        <p class="hint">A paired device keeps its own copy, and pairing with it again would bring the entries back. To start over everywhere, wipe each device.</p>
+        <label>Type WIPE to confirm <input id="wipe-phrase" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <button id="wipe-button" type="button" disabled>Wipe this device</button>
+      </details>
     </section>
 
     <section id="tab-trend" hidden>

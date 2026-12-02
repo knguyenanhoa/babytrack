@@ -295,7 +295,8 @@ const Sync = (() => {
     channel = ch;
     ch.onopen = () => { hideCodes(); setStatus('Connected. Syncing.'); lastActivity = Date.now(); setLink('connected'); push(); };
     ch.onclose = () => { if (channel === ch) { setStatus('Connection lost.'); setLink('dropped'); } };
-    ch.onmessage = (ev) => receive(ev.data);
+    // A message arriving after disconnect (or from a replaced connection) must not touch local data.
+    ch.onmessage = (ev) => { if (channel === ch) receive(ev.data); };
   }
 
   function push() {
@@ -439,5 +440,5 @@ const Sync = (() => {
     if (b.dataset.tab !== 'sync' && cancelScan) cancelScan();
   }));
 
-  return { push };
+  return { push, disconnect };
 })();

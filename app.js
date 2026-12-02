@@ -193,6 +193,17 @@ $('export').onclick = () => {
   a.click();
 };
 
+const WIPE_PHRASE = 'WIPE';
+const wipeConfirmed = () => $('wipe-phrase').value.trim() === WIPE_PHRASE;
+$('wipe-phrase').oninput = () => { $('wipe-button').disabled = !wipeConfirmed(); };
+$('wipe-button').onclick = () => {
+  if (!wipeConfirmed()) return; // the disabled flag is a convenience; this check is the guard
+  // Disconnect first, otherwise a paired device's next message would write its data straight back.
+  if (typeof Sync !== 'undefined') Sync.disconnect();
+  localStorage.removeItem(KEY);
+  location.reload();
+};
+
 start();
 if ('serviceWorker' in navigator) {
   // An installed PWA is usually resumed from suspension rather than reloaded, so no navigation triggers

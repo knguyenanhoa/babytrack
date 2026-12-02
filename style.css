@@ -46,3 +46,6 @@ details > * + * { margin-top:8px; display:block; }
 .pill[data-state=connected]::before { color:#16a34a; }
 .pill[data-state=dropped] { background:#fecaca; color:#7f1d1d; border-color:#ef4444; font-weight:600; }
 .pill[data-state=dropped]::before { color:#dc2626; }
+.danger summary { color:#b91c1c; font-weight:600; }
+.danger button { background:#dc2626; color:#fff; }
+.danger button:disabled { opacity:.4; cursor:not-allowed; }
