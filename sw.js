@@ -1,6 +1,6 @@
 'use strict';
 // Bump CACHE on every deploy, otherwise installed clients keep serving the old files.
-const CACHE = 'babytrack-v2';
+const CACHE = 'babytrack-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -1,6 +1,6 @@
-:root { --accent:#4f46e5; --bg:#f6f6fb; --card:#fff; --text:#1f2937; --muted:#6b7280; }
+:root { --accent:#facc15; --bg:#fffbeb; --card:#fff; --text:#1f2937; --muted:#6b7280; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#111827; --card:#1f2937; --text:#f3f4f6; --muted:#9ca3af; }
+  :root { --bg:#1c1917; --card:#292524; --text:#f3f4f6; --muted:#9ca3af; }
 }
 * { box-sizing: border-box; }
 body { margin:0; font:16px system-ui, sans-serif; background:var(--bg); color:var(--text);
@@ -8,9 +8,9 @@ body { margin:0; font:16px system-ui, sans-serif; background:var(--bg); color:va
 h1 { font-size:1.3rem; margin:12px 0; } h2 { font-size:1rem; margin:0 0 8px; }
 input, select, button { font:inherit; padding:10px; border-radius:8px; border:1px solid #9ca3af55;
   background:var(--card); color:var(--text); min-width:0; }
-button { background:var(--accent); color:#fff; border:0; cursor:pointer; }
+button { background:var(--accent); color:#1f2937; border:0; cursor:pointer; }
 nav { display:flex; gap:6px; } nav button { flex:1; background:var(--card); color:var(--text); }
-nav button.active { background:var(--accent); color:#fff; }
+nav button.active { background:var(--accent); color:#1f2937; font-weight:600; }
 .card { background:var(--card); padding:12px; border-radius:12px; margin:12px 0; display:flex; flex-direction:column; gap:8px; }
 .row { display:flex; gap:6px; } .row input[type=number] { width:80px; } .row input[type=datetime-local] { flex:1; }
 .quick { display:flex; gap:6px; } .quick button { flex:1; background:#9ca3af33; color:var(--text); }

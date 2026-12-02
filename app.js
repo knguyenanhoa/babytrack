@@ -81,10 +81,10 @@ function renderTrend(days) {
   const unit = metric === 'milk' ? '' : 'h';
   let svg = `<text x="2" y="${T + 3}">${Math.round(max * 10) / 10}${unit}</text><text x="2" y="${H - B}">0</text>`;
   pts.forEach((p, i) => {
-    svg += `<rect x="${x(i) - bw / 2}" y="${y(p.v)}" width="${bw}" height="${H - B - y(p.v)}" rx="2" fill="#4f46e5" opacity=".35"/>`;
+    svg += `<rect x="${x(i) - bw / 2}" y="${y(p.v)}" width="${bw}" height="${H - B - y(p.v)}" rx="2" fill="#facc15"/>`;
     if (n <= 14 || i % 5 === 0) svg += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${p.label}</text>`;
   });
-  svg += `<polyline fill="none" stroke="#4f46e5" stroke-width="2" points="${pts.map((p, i) => `${x(i)},${y(p.v)}`).join(' ')}"/>`;
+  svg += `<polyline fill="none" stroke="#ca8a04" stroke-width="2" points="${pts.map((p, i) => `${x(i)},${y(p.v)}`).join(' ')}"/>`;
   $('chart').innerHTML = svg; // built only from numbers and our own date labels
   const logged = pts.filter((p) => p.v > 0);
   const avg = logged.length ? logged.reduce((s, p) => s + p.v, 0) / logged.length : 0;
